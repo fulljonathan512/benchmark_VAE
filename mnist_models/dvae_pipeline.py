@@ -57,13 +57,13 @@ def dvaeModels(train_data, eval_data, latent_dim, rec_loss, gauss_app, num_gauss
 
 def getDataset(folderpath):  
   # Ensure the dataset directory exists inside the container / project before saving
-  dataset_dir = Path(f"{absolute_path}/{folderpath}")
-
+  dataset_dir = Path(f"{absolute_path}/data")
+  
   if not dataset_dir.exists():
     dataset_dir.mkdir(parents=True, exist_ok=True)
 
   train_set = datasets.MNIST(
-    root="./data",
+    root=dataset_dir,
     train=True,
     download=True,
     transform=transforms.ToTensor()
@@ -71,7 +71,7 @@ def getDataset(folderpath):
   train_data = train_set.data/255
   
   eval_set = datasets.MNIST(
-    root="./data",
+    root=dataset_dir,
     train=False,
     download=True,
     transform=transforms.ToTensor()
