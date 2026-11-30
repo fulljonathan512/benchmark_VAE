@@ -14,13 +14,17 @@ from pythae.pipelines import TrainingPipeline
 from pythae.trainers import BaseTrainerConfig
 from pythae.trainers.training_callbacks import MLFlowCallback
 
-#logging.disable(logging.CRITICAL)
 logger = logging.getLogger(__name__)
+
+# Re-enable logging in case any imported module (e.g. dvae_pipeline) globally
+# disabled it. logging.disable() is process-wide, so without this the trainer,
+# metric printer and pipeline never print anything to the console.
+logging.disable(logging.NOTSET)
 
 # make it print to the console.
 console = logging.StreamHandler()
-#logger.addHandler(console)
-#logger.setLevel(logging.INFO)
+logger.addHandler(console)
+logger.setLevel(logging.INFO)
 
 absolute_path = Path(__file__).resolve().parent
 
