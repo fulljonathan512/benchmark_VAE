@@ -6,5 +6,6 @@
   "learning_rate": 1e-3,
   "steps_saving": null,
   "steps_predict": 10,
-  "no_cuda": false
+  "no_cuda": false,
+  "seed":1265
 }
