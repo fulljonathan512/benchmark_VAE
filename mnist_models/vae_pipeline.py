@@ -37,7 +37,7 @@ logging.disable(logging.NOTSET)
 if not logging.root.handlers:
     logging.basicConfig(
         level=logging.INFO,
-        format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+        format="%(message)s",
         datefmt="%H:%M:%S",
     )
 
