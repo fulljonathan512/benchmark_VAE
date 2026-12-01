@@ -207,11 +207,11 @@ class MetricConsolePrinterCallback(TrainingCallback):
 
         if logger is not None and (rank == -1 or rank == 0):
             epoch_train_loss = logs.get("train_epoch_loss", None)
-            epoch_kld_loss = logs.get("train_epoch_mse", None)
-            epoch_mse_loss = logs.get("train_epoch_kld", None)
+            epoch_kld_loss = logs.get("train_epoch_kld", None)
+            epoch_mse_loss = logs.get("train_epoch_mse", None)
             epoch_eval_loss = logs.get("eval_epoch_loss", None)
-            epoch_eval_kld = logs.get("eval_epoch_mse", None)
-            epoch_eval_mse = logs.get("eval_epoch_kld", None)
+            epoch_eval_kld = logs.get("eval_epoch_kld", None)
+            epoch_eval_mse = logs.get("eval_epoch_mse", None)
 
             # if epoch_train_loss is not None and epoch_eval_loss is not None:
             logger.info(

@@ -484,7 +484,7 @@ class BaseTrainer:
                 #               )
                 #   eval_counter = eval_counter + 1
                 metrics["eval_epoch_loss"] = epoch_eval_loss
-                metrics["eval_epoch_loss"] = kld_eval_loss
+                metrics["eval_epoch_kld"] = kld_eval_loss
                 metrics["eval_epoch_mse"] = epoch_eval_mse
                 self._schedulers_step(epoch_eval_loss)
 
@@ -581,6 +581,7 @@ class BaseTrainer:
 
         epoch_loss = 0
         epoch_mse = 0
+        epoch_kld = 0
         batch_loss = []
 
         with self.amp_context:
@@ -606,9 +607,11 @@ class BaseTrainer:
 
                 loss = model_output.loss
                 recon_loss = model_output.recon_loss
+                kld_loss = model_output.reg_loss
 
                 epoch_loss += loss.item()
                 epoch_mse += recon_loss.item()
+                epoch_kld += kld_loss.item()
                 # batch_loss.append(loss.item())
 
                 if epoch_loss != epoch_loss:
@@ -620,8 +623,9 @@ class BaseTrainer:
 
         epoch_loss /= len(self.eval_loader)
         epoch_mse /= len(self.eval_loader)
+        epoch_kld /= len(self.eval_loader)
 
-        return epoch_loss, batch_loss, epoch_mse
+        return epoch_loss, epoch_kld, epoch_mse
 
     def train_step(self, epoch: int):
         """The trainer performs training loop over the train_loader.
@@ -644,6 +648,7 @@ class BaseTrainer:
 
         epoch_loss = 0
         epoch_mse = 0
+        epoch_kld = 0
         batch_loss = []
 
         for inputs in self.train_loader:
@@ -665,6 +670,7 @@ class BaseTrainer:
             
             epoch_loss += loss.item()
             epoch_mse += recon_loss.item()
+            epoch_kld += kld_loss.item()
             batch_loss.append(loss.item())
 
             if epoch_loss != epoch_loss:
@@ -682,8 +688,9 @@ class BaseTrainer:
 
         epoch_loss /= len(self.train_loader)
         epoch_mse /= len(self.train_loader)
+        epoch_kld /= len(self.train_loader)
 
-        return epoch_loss, kld_loss, epoch_mse
+        return epoch_loss, epoch_kld, epoch_mse
 
     def save_model(self, model: BaseAE, dir_path: str):
         """This method saves the final model along with the config files
