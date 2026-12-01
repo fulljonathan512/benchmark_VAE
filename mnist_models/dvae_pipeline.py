@@ -10,13 +10,21 @@ from pythae.trainers import BaseTrainerConfig
 from pythae.trainers.training_callbacks import MLFlowCallback
 from torchvision import datasets, transforms
 
-logging.disable(logging.CRITICAL)
 logger = logging.getLogger(__name__)
 
-# make it print to the console.
-console = logging.StreamHandler()
-logger.addHandler(console)
-logger.setLevel(logging.INFO)
+# NOTE: the former `logging.disable(logging.CRITICAL)` line was removed. That
+# call mutes EVERY logger in the whole process (trainer, metric printer,
+# mlflow, ...) and is what made INFO logs disappear (process-wide disable).
+# Configure the ROOT logger instead so child loggers propagate to the console.
+# logging.disable(logging.NOTSET) simply guarantees no global mute is active.
+logging.disable(logging.NOTSET)
+
+if not logging.root.handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+        datefmt="%H:%M:%S",
+    )
 
 absolute_path = Path(__file__).resolve().parent
 

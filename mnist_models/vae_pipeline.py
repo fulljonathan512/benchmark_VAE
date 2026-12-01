@@ -16,15 +16,30 @@ from pythae.trainers.training_callbacks import MLFlowCallback
 
 logger = logging.getLogger(__name__)
 
-# Re-enable logging in case any imported module (e.g. dvae_pipeline) globally
-# disabled it. logging.disable() is process-wide, so without this the trainer,
-# metric printer and pipeline never print anything to the console.
+# Configure logging at the ROOT level so INFO messages from every module
+# (pythae trainer, metric printer, mlflow, ...) reach the console. Loggers are
+# hierarchical: messages from child loggers (e.g. "pythae.trainers...") are
+# handled by their own handlers if any, otherwise they propagate to the root
+# logger. With no handler on the root logger, INFO output is silently dropped
+# at the root's default WARNING level.
+#
+# This is what makes logs appear in the Docker image too: there pythae is
+# installed fresh from Git (`-e git+...benchmark_VAE.git#egg=pythae`), which
+# does not carry the per-module console handlers used in the local checkout.
+#
+# logging.disable() undoes any global logging.disable() side-effect triggered
+# by importing a module such as dvae_pipeline / fcdvae_pipeline (process-wide
+# mute, sets the disable level to CRITICAL).
 logging.disable(logging.NOTSET)
 
-# make it print to the console.
-console = logging.StreamHandler()
-logger.addHandler(console)
-logger.setLevel(logging.INFO)
+# Idempotent root setup: basicConfig only installs a handler if the root
+# logger has none, and this same block exists in the other pipeline scripts.
+if not logging.root.handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+        datefmt="%H:%M:%S",
+    )
 
 absolute_path = Path(__file__).resolve().parent
 
