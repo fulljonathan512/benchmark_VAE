@@ -52,8 +52,8 @@ def vaeModels(train_data, eval_data, latent_dim, rec_loss, folder_name):
 
   model = VAE(
     model_config=model_config,
-    # encoder=Encoder_Conv_VAE_MNIST(model_config),
-    # decoder=Decoder_Conv_AE_MNIST(model_config),
+    encoder=Encoder_Conv_VAE_MNIST(model_config),
+    decoder=Decoder_Conv_AE_MNIST(model_config),
   )
 
   training_config_path = absolute_path / 'base_training_config.json'
@@ -81,8 +81,8 @@ def vaeModels(train_data, eval_data, latent_dim, rec_loss, folder_name):
 def main():
   train_data, eval_data = getDataset("./data/MNIST")
 
-  latent_dims = [2] #,3,4,5,6,7,8,16,32,64,128,256]
-  rec_loss = ["bce"]
+  latent_dims = [2,3,4,5,6,7,8,16,32,64]
+  rec_loss = ["mse"]
   models = len(latent_dims) * len(rec_loss)
   i = 1
   for ld in latent_dims:
