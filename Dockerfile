@@ -30,5 +30,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Copy the whole repo into the image (respecting .dockerignore)
 COPY . .
 
+RUN pip install -e .
 
-CMD ["sh", "-c", "python mnist_models/vae_pipeline.py"]
+
+CMD ["sh", "-c", "python mnist_models/vae_pipeline.py && python mnist_models/evaluate_mnist_models.py"]
