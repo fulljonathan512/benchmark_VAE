@@ -76,15 +76,16 @@ def getDataset(folderpath):
     download=True,
     transform=transforms.ToTensor()
   )
-  train_data = train_set.data/255
+  train_data = train_set.data.unsqueeze(1).float() / 255.0
   
+
   eval_set = datasets.MNIST(
     root=dataset_dir,
     train=False,
     download=True,
     transform=transforms.ToTensor()
   )
-  eval_data = eval_set.data/255
+  eval_data = eval_set.data.unsqueeze(1).float() / 255.0
   
   return train_data, eval_data
   
