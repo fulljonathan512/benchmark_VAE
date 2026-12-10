@@ -103,21 +103,20 @@ class FCDVAE(BaseAE):
     def loss_function(self, recon_x, x, mu, cov, tri_cov, z, dirac_mixture_points):
         x = x.repeat_interleave(dirac_mixture_points,dim=0)
         if self.model_config.reconstruction_loss == "mse":
-            recon_loss = 0.5 * F.mse_loss(
+            recon_loss = F.mse_loss(
                 recon_x.reshape(x.shape[0], -1),
                 x.reshape(x.shape[0], -1),
-                reduction="none",
-            ).sum(dim=-1)
+            )
 
         elif self.model_config.reconstruction_loss == "bce":
             recon_loss = F.binary_cross_entropy(
                 recon_x.reshape(x.shape[0], -1),
                 x.reshape(x.shape[0], -1),
-                reduction="none",
-            ).sum(dim=-1)
-        KLD = (-0.5 * torch.sum(-torch.diagonal(cov, dim1=1, dim2=2) + 1 - mu.pow(2) + torch.log(torch.square(torch.diagonal(tri_cov, dim1=1, dim2=2))), dim=-1)).repeat_interleave(dirac_mixture_points, dim=0)
+            )
+
+        KLD = torch.mean(-0.5 * torch.sum(-torch.diagonal(cov, dim1=1, dim2=2) + 1 - mu.pow(2) + torch.log(torch.square(torch.diagonal(tri_cov, dim1=1, dim2=2))), dim=-1))
         
-        return (recon_loss + KLD).mean(dim=0), recon_loss.mean(dim=0), KLD.mean(dim=0)
+        return recon_loss + KLD, recon_loss, KLD
 
     def _sample_deterministic_gauss(self, mu, log_tri_cov, numberOfDiracMixture): # third parameter with number of dirac-mixture points
         a = torch.tensor(())
