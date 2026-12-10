@@ -64,6 +64,21 @@ class DVAE(BaseAE):
 
         self.set_encoder(encoder)
 
+        if(model_config.gaussian_approximation == "fib"):
+            numberOfDiracMixture = self.model_config.number_gaussian_points
+            approx = np.zeros((numberOfDiracMixture, model_config.latent_dim))
+            g2d = deterministic_gaussian_sampling.GaussianToDiracApproximation()
+            g2d.approximate_snd_double(numberOfDiracMixture, model_config.latent_dim, approx)
+            del g2d
+            self.dirac_mixture_points = approx
+        if(model_config.gaussian_approximation == "lcd"):
+            numberOfDiracMixture = self.model_config.number_gaussian_points
+            approx = np.zeros((numberOfDiracMixture, model_config.latent_dim))
+            g2d = deterministic_gaussian_sampling.GaussianToDiracApproximation()
+            g2d.approximate_snd_double(numberOfDiracMixture, model_config.latent_dim, approx)
+            del g2d
+            self.dirac_mixture_points = approx
+
     def forward(self, inputs: BaseDataset, **kwargs):
         """
         The VAE model
@@ -82,7 +97,7 @@ class DVAE(BaseAE):
 
         mu, log_var = encoder_output.embedding, encoder_output.log_covariance
 
-        std = torch.exp(log_var) # what kind of structure has the log_var? calculate covarianz-matrix
+        std = torch.exp(0.5 * log_var) # what kind of structure has the log_var? calculate covarianz-matrix
         dirac_mixture_points = self.model_config.number_gaussian_points
         z, _ = self._sample_deterministic_gauss(mu, std, dirac_mixture_points) # third parameter with number of dirac-mixture points
         recon_x = self.decoder(z)["reconstruction"] # higher dimensional dependent on number of dirac-mixture points
@@ -121,22 +136,17 @@ class DVAE(BaseAE):
 
     def _sample_deterministic_gauss(self, mu, std, numberOfDiracMixture):
         a = torch.tensor(())
-        for t in std:
-          covr = torch.diag(t)
-          numpyCovr = covr.cpu().detach().numpy()
-          approx = np.zeros((numberOfDiracMixture, mu.size(dim=1)))
-          if self.model_config.gaussian_approximation == "lcd":
-              g2d = deterministic_gaussian_sampling.GaussianToDiracApproximation()
-              g2d.approximate_double(numpyCovr, numberOfDiracMixture, mu.size(dim=1), approx)
-              del g2d
-          elif self.model_config.gaussian_approximation == "fib":
-              approx = sample_gaussian_fibonacci(np.zeros(mu.size(dim=1)), numpyCovr, numberOfDiracMixture, "Fibonacci").real
-          a = torch.cat((a,torch.from_numpy(approx)),0)
+        print(mu.size())
+        print(mu.dim())
+        if self.model_config.gaussian_approximation == "lcd":
+            var = torch.repeat_interleave(std, repeats=numberOfDiracMixture,dim=0)
+            b = torch.mul(self.dirac_mixture_points.repeat(mu.size(dim=0),1), var) # TODO: 64 hard
+        elif self.model_config.gaussian_approximation == "fib":
+            approx = sample_gaussian_fibonacci(np.zeros(mu.size(dim=1)), numpyCovr, numberOfDiracMixture, "Fibonacci").real
 
         mu = torch.repeat_interleave(mu,repeats=numberOfDiracMixture,dim=0)
-        b = a.cuda()
 
-        return (mu + b).float(), std
+        return mu + b, std
 
     def get_nll(self, data, n_samples=1, batch_size=100):
         """
