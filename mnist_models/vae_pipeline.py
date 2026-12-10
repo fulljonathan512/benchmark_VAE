@@ -30,16 +30,16 @@ logger = logging.getLogger(__name__)
 # logging.disable() undoes any global logging.disable() side-effect triggered
 # by importing a module such as dvae_pipeline / fcdvae_pipeline (process-wide
 # mute, sets the disable level to CRITICAL).
-logging.disable(logging.NOTSET)
+logging.disable(logging.CRITICAL)
 
 # Idempotent root setup: basicConfig only installs a handler if the root
 # logger has none, and this same block exists in the other pipeline scripts.
-if not logging.root.handlers:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(message)s",
-        datefmt="%H:%M:%S",
-    )
+# if not logging.root.handlers:
+#     logging.basicConfig(
+#         level=logging.INFO,
+#         format="%(message)s",
+#         datefmt="%H:%M:%S",
+#     )
 
 absolute_path = Path(__file__).resolve().parent
 

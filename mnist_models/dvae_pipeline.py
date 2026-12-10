@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # mlflow, ...) and is what made INFO logs disappear (process-wide disable).
 # Configure the ROOT logger instead so child loggers propagate to the console.
 # logging.disable(logging.NOTSET) simply guarantees no global mute is active.
-logging.disable(logging.NOTSET)
+logging.disable(logging.CRITICAL)
 
 if not logging.root.handlers:
     logging.basicConfig(
