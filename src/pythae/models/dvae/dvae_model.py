@@ -2,7 +2,6 @@ import os
 from typing import Optional
 
 import deterministic_gaussian_sampling
-from deterministic_gaussian_sampling_fibonacci import sample_gaussian_fibonacci
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -13,6 +12,7 @@ from ..base.base_utils import ModelOutput
 from ..nn import BaseDecoder, BaseEncoder
 from ..nn.default_architectures import Encoder_VAE_MLP
 from .dvae_config import DVAEConfig
+from .gaus_fibonacci import sample_standard_gaussian_fibonacci
 
 
 class DVAE(BaseAE):
@@ -64,20 +64,17 @@ class DVAE(BaseAE):
 
         self.set_encoder(encoder)
 
+        numberOfDiracMixture = self.model_config.number_gaussian_points
         if(model_config.gaussian_approximation == "fib"):
-            numberOfDiracMixture = self.model_config.number_gaussian_points
-            approx = np.zeros((numberOfDiracMixture, model_config.latent_dim))
-            g2d = deterministic_gaussian_sampling.GaussianToDiracApproximation()
-            g2d.approximate_snd_double(numberOfDiracMixture, model_config.latent_dim, approx)
-            del g2d
-            self.dirac_mixture_points = approx
+            dirac_mixture_points= sample_standard_gaussian_fibonacci(model_config.latent_dim, numberOfDiracMixture, 'Fibonacci')
         if(model_config.gaussian_approximation == "lcd"):
-            numberOfDiracMixture = self.model_config.number_gaussian_points
             approx = np.zeros((numberOfDiracMixture, model_config.latent_dim))
             g2d = deterministic_gaussian_sampling.GaussianToDiracApproximation()
             g2d.approximate_snd_double(numberOfDiracMixture, model_config.latent_dim, approx)
             del g2d
-            self.dirac_mixture_points = approx
+            dirac_mixture_points = torch.tensor(approx)
+        self.register_buffer("dirac_mixture_points", dirac_mixture_points.float())
+        
 
     def forward(self, inputs: BaseDataset, **kwargs):
         """
@@ -117,33 +114,25 @@ class DVAE(BaseAE):
     def loss_function(self, recon_x, x, mu, log_var, z, dirac_mixture_points):
         x = x.repeat_interleave(dirac_mixture_points,dim=0)
         if self.model_config.reconstruction_loss == "mse":
-            recon_loss = 0.5 * F.mse_loss(
+            recon_loss = F.mse_loss(
                 recon_x.reshape(x.shape[0], -1),
-                x.reshape(x.shape[0], -1), #repeat  number of dirac-mixture points
-                reduction="none",
-            ).sum(dim=-1)
+                x.reshape(x.shape[0], -1),
+            )
 
         elif self.model_config.reconstruction_loss == "bce":
             recon_loss = F.binary_cross_entropy(
                 recon_x.reshape(x.shape[0], -1),
-                x.reshape(x.shape[0], -1), #repeat  number of dirac-mixture points
-                reduction="none",
-            ).sum(dim=-1)
+                x.reshape(x.shape[0], -1),
+            )
 
-        KLD = -0.5 * torch.sum(1 + log_var - mu.pow(2) - log_var.exp(), dim=-1).repeat_interleave(dirac_mixture_points, dim=0)
+        KLD = torch.mean(-0.5 * torch.sum(1 + log_var - mu.pow(2) - log_var.exp(), dim=-1))
 
-        return (recon_loss + KLD).mean(dim=0), recon_loss.mean(dim=0), KLD.mean(dim=0)
+        return recon_loss + KLD, recon_loss, KLD
 
     def _sample_deterministic_gauss(self, mu, std, numberOfDiracMixture):
-        a = torch.tensor(())
-        print(mu.size())
-        print(mu.dim())
-        if self.model_config.gaussian_approximation == "lcd":
-            var = torch.repeat_interleave(std, repeats=numberOfDiracMixture,dim=0)
-            b = torch.mul(self.dirac_mixture_points.repeat(mu.size(dim=0),1), var) # TODO: 64 hard
-        elif self.model_config.gaussian_approximation == "fib":
-            approx = sample_gaussian_fibonacci(np.zeros(mu.size(dim=1)), numpyCovr, numberOfDiracMixture, "Fibonacci").real
-
+        var = torch.repeat_interleave(std, repeats=numberOfDiracMixture,dim=0)
+        b = torch.mul(self.dirac_mixture_points.repeat(mu.size(dim=0),1), var)
+        
         mu = torch.repeat_interleave(mu,repeats=numberOfDiracMixture,dim=0)
 
         return mu + b, std
