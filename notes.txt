@@ -1,0 +1,11 @@
+- kld-weight (vanilla unscented: 0.00025| )
+- UKF Samples hier in Dokumentation: https://kit-isas.github.io/demo/gauss2d/
+- Rausfinden warum 1 Sample so gut performt. Können wir die std-devs im Encoder dann ganz weglassen, oder spielen die in Backprop noch irgendwie mit rein? Gibt es Vorläufer von VAE ohne Randomisierung?
+- Training Scheduling: start with more samples, then single-sample? 
+- Mehr Metriken? 
+- Seed vereinheitlichen. Warum fängt Loss bei manchen Modellen höher an? 
+- Im Training dürfen keine Optimierungen sein: LCD std-normal cachen und transformieren 
+
+
+lcd normal cachen und transformieren:
+    Standarsamples @ cholesky(Sigma) für Diagonal matrix
