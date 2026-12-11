@@ -127,13 +127,7 @@ def load_model_from_dir(model_dir: Path) -> DVAE:
         model = DVAE(model_config=config)
     else:
         config = VAEConfig(**cfg_dict)
-        # Use conv MNIST benchmark architectures to be consistent with training
-        # (see mnist_models/vae_pipeline.py).
-        model = VAE(
-            model_config=config,
-            encoder=Encoder_Conv_VAE_MNIST(config),
-            decoder=Decoder_Conv_AE_MNIST(config),
-        )
+        model = VAE(model_config=config)
 
     state_dict = torch.load(model_path, map_location="cpu")
     if isinstance(state_dict, dict) and "model_state_dict" in state_dict:
