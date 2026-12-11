@@ -77,10 +77,7 @@ import mlflow
 from pytorch_fid.fid_score import calculate_fid_given_paths
 
 from pythae.models import DVAE, FCDVAE, VAE, DVAEConfig, FCDVAEConfig, VAEConfig
-from pythae.models.nn.benchmarks.mnist import (
-    Encoder_Conv_VAE_MNIST,
-    Decoder_Conv_AE_MNIST,
-)
+from pythae.trainers.trainer_utils import set_seed
 
 
 def get_project_root() -> Path:
@@ -297,6 +294,8 @@ def evaluate_single_model(model_dir: Path, project_root: Path, eval_gt_dir, num_
 
 
 def main() -> None:
+    set_seed(42)
+
     project_root = get_project_root()
     mnist_models_root = project_root / "mnist_models/results"
 
