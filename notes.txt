@@ -9,3 +9,10 @@
 
 lcd normal cachen und transformieren:
     Standarsamples @ cholesky(Sigma) für Diagonal matrix
+
+
+fid score:
+use always eval images as eval_gt
+- recon-fid: send eval images through network for recon_images
+- sample-fid: use an GaussianMixture to fit to encoded z's and sample from this and generate images
+- interp_fid: use encoded eval images and interpolate between them to choose z and decode them

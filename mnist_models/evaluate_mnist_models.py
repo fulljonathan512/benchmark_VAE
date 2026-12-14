@@ -200,41 +200,73 @@ def decode_latents(model: DVAE, z: torch.Tensor) -> torch.Tensor:
 
     return recon
 
+def encode_input(model: DVAE, x: torch.Tensor) -> torch.Tensor:
 
-def save_random_samples(
-    eval_random_samples_dir: Path,
+    latent = model.encoder(x).embedding
+    
+
+    if not torch.is_tensor(latent):
+        raise TypeError(
+            "encoder must return a tensor"
+        )
+
+    return latent
+
+
+def generate_recon_images(
     model: DVAE,
-    num_images: int,
+    data_loader: DataLoader,
     device: torch.device,
-) -> None:
+) -> list[torch.tensor]:
     """Sample images from the DVAE prior and save PNGs.
 
     This is used for both FID and precision/recall metrics.
     """
+    images = []
+    
+    if type == "recon":
+        for d in data_loader: #TODO: normalize d
+            recon = decode_latents(model, encode_input(model, d))
+            images.append(recon)
+    
+    return images
 
-    eval_random_samples_dir.mkdir(parents=True, exist_ok=True)
+def generate_sampled_images(
+    model: DVAE,
+    data_loader: DataLoader,
+    device: torch.device,
+) -> list[torch.tensor]:
+    """Sample images from the DVAE prior and save PNGs.
 
-    latent_dim = model.model_config.latent_dim
-    batch_size = 64
-    num_batches = (num_images + batch_size - 1) // batch_size
+    This is used for both FID and precision/recall metrics.
+    """
+    images = []
+    
+    if type == "recon":
+        for d in data_loader: #TODO: normalize d
+            recon = decode_latents(model, encode_input(model, d))
+            images.append(recon)
+    
+    return images
 
-    img_idx = 0
-    with torch.no_grad():
-        for _ in range(num_batches):
-            current_batch_size = min(batch_size, num_images - img_idx)
-            if current_batch_size <= 0:
-                break
+    
+def generate_interp_images(
+    model: DVAE,
+    data_loader: DataLoader,
+    device: torch.device,
+) -> list[torch.tensor]:
+    """Sample images from the DVAE prior and save PNGs.
 
-            z = torch.randn(current_batch_size, latent_dim, device=device)
-            recon = decode_latents(model, z)
-
-            for b in range(recon.shape[0]):
-                out_path = eval_random_samples_dir / f"random_sample_img_{img_idx}.png"
-                vutils.save_image(recon[b : b + 1], str(out_path), normalize=True)
-                img_idx += 1
-                if img_idx >= num_images:
-                    break
-
+    This is used for both FID and precision/recall metrics.
+    """
+    images = []
+    
+    if type == "recon":
+        for d in data_loader: #TODO: normalize d
+            recon = decode_latents(model, encode_input(model, d))
+            images.append(recon)
+    
+    return images
 
 def compute_fid(eval_gt_dir: Path, eval_random_samples_dir: Path) -> float:
     """Compute FID between two folders of images using pytorch_fid."""
@@ -264,7 +296,7 @@ def setup_mlflow(mlflow_db_path: Path, experiment_name: str = "MNIST-Models") ->
     mlflow.set_experiment(experiment_name)
 
 
-def evaluate_single_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt) -> None:
+def evaluate_single_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, data_loader: DataLoader) -> None:
     """Evaluate one DVAE MNIST model and log metrics to mlflow."""
 
     model = load_model_from_dir(model_dir)
@@ -272,12 +304,21 @@ def evaluate_single_model(model_dir: Path, project_root: Path, eval_gt_dir, num_
     model.to(device)
 
     # Prepare data & directories
-    eval_random_samples_dir = model_dir / "eval_random_samples"
+    recon_img_dir = model_dir / "recon_img"
+    sampled_img_dir = model_dir / "sampled_img"
+    interp_img_dir = model_dir / "interp_img"
 
-    save_random_samples(eval_random_samples_dir, model, num_images=num_gt, device=device)
+    
+    save_images(recon_img_dir, generate_recon_images(model, data_loader, device))
+    
+    save_images(sampled_img_dir, generate_sampled_images(model, data_loader, device))
+    
+    save_images(interp_img_dir, generate_interp_images(model, data_loader, device))
 
     # Compute FID
-    fid_value = compute_fid(eval_gt_dir, eval_random_samples_dir)
+    recon_fid = compute_fid(eval_gt_dir, recon_img_dir)
+    sample_fid = compute_fid(eval_gt_dir, sampled_img_dir)
+    interpolated_fid = compute_fid(eval_gt_dir, interp_img_dir)
 
     # Log to mlflow
     mlflow_db_path = project_root / "results/mlflow.db"
@@ -290,7 +331,9 @@ def evaluate_single_model(model_dir: Path, project_root: Path, eval_gt_dir, num_
         mlflow.log_param("reconstruction_loss", model.model_config.reconstruction_loss)
         mlflow.log_param("num_images", num_gt)
 
-        mlflow.log_metric("FID", fid_value)
+        mlflow.log_metric("Recon FID", fid_value)
+        mlflow.log_metric("Sample FID", fid_value)
+        mlflow.log_metric("Interpolated FID", fid_value)
 
 
 def main() -> None:
@@ -316,7 +359,7 @@ def main() -> None:
     for model_dir in model_dirs:
         print(f"\nEvaluating model in: {model_dir}")
         try:
-            evaluate_single_model(model_dir, project_root, eval_gt_dir, num_gt)
+            evaluate_single_model(model_dir, project_root, eval_gt_dir, num_gt, test_loader)
         except Exception as e:
             print(f"[ERROR] Evaluation failed for {model_dir}: {e}")
 
