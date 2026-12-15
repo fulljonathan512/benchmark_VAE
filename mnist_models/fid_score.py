@@ -13,7 +13,9 @@ import torchvision.utils as vutils
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 import mlflow
-from pytorch_fid.fid_score import calculate_fid_given_paths
+from pytorch_fid.fid_score import compute_statistics_of_path
+from pytorch_fid.inception import InceptionV3
+from scipy import linalg
 
 from pythae.models import DVAE, FCDVAE, VAE, DVAEConfig, FCDVAEConfig, VAEConfig
 from pythae.trainers.trainer_utils import set_seed
@@ -265,13 +267,50 @@ def compute_fid_on_datasets(path1: Path, path2: Path) -> float:
         size1 == size2
     ), f"The sizes of FID computation datasets do not match: {size1} =/= {size2}"
 
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    dims = 2048
+    inception = InceptionV3([InceptionV3.BLOCK_INDEX_BY_DIM[dims]]).to(device)
+
     # pytorch_fid expects string paths (it calls path.endswith('.npz'))
-    return calculate_fid_given_paths(
-        paths=[str(path1), str(path2)],
-        batch_size=50,
-        device=torch.device("cuda:0" if torch.cuda.is_available() else "cpu"),
-        dims=2048,
-    )
+    m1, s1 = compute_statistics_of_path(str(path1), inception, 50, dims, device)
+    m2, s2 = compute_statistics_of_path(str(path2), inception, 50, dims, device)
+    return float(calculate_frechet_distance(m1, s1, m2, s2))
+
+
+def calculate_frechet_distance(mu1, sigma1, mu2, sigma2, eps: float = 1e-6) -> float:
+    """
+    Frechet distance between N(mu1, sigma1) and N(mu2, sigma2):
+        d^2 = ||mu1 - mu2||^2 + Tr(sigma1 + sigma2 - 2*sqrt(sigma1*sigma2)).
+
+    Same computation as pytorch_fid.fid_score.calculate_frechet_distance, but
+    without the `disp` argument of scipy.linalg.sqrtm, which newer SciPy
+    versions no longer accept.
+    """
+    mu1 = np.atleast_1d(mu1)
+    mu2 = np.atleast_1d(mu2)
+    sigma1 = np.atleast_2d(sigma1)
+    sigma2 = np.atleast_2d(sigma2)
+
+    assert mu1.shape == mu2.shape, "Mean vectors have different lengths"
+    assert sigma1.shape == sigma2.shape, "Covariances have different dimensions"
+
+    diff = mu1 - mu2
+
+    # Product might be almost singular
+    covmean = linalg.sqrtm(sigma1.dot(sigma2))
+    if not np.isfinite(covmean).all():
+        print(f"fid calculation produces singular product; adding {eps} to diagonal of cov estimates")
+        offset = np.eye(sigma1.shape[0]) * eps
+        covmean = linalg.sqrtm((sigma1 + offset).dot(sigma2 + offset))
+
+    # Numerical error might give slight imaginary component
+    if np.iscomplexobj(covmean):
+        if not np.allclose(np.diagonal(covmean).imag, 0, atol=1e-3):
+            m = np.max(np.abs(covmean.imag))
+            raise ValueError(f"Imaginary component {m}")
+        covmean = covmean.real
+
+    return diff.dot(diff) + np.trace(sigma1) + np.trace(sigma2) - 2 * np.trace(covmean)
 
 def save_eval_gt_images(eval_gt_dir: Path, test_loader: DataLoader, max_images: int | None = None) -> int:
     """Save MNIST test images as ground truth PNGs for FID/metrics.
