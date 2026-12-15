@@ -92,7 +92,7 @@ def getDataset(folderpath):
 def main():
   train_data, eval_data = getDataset("data/MNIST")
   
-  latent_dims = [2,3,4,5,6,7,8,16,32,64]
+  latent_dims = [1,2,3,4,5,6,7,8,16,32,64]
   rec_loss = ["mse"]
   gaus_approxs = ["lcd", "fib"]
   num_gauss_ps = [1,2,3,4,5,6,7,8,9,10]

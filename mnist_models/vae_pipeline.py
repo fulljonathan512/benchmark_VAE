@@ -75,7 +75,7 @@ def vaeModels(train_data, eval_data, latent_dim, rec_loss, folder_name):
 def main():
   train_data, eval_data = getDataset("./data/MNIST")
 
-  latent_dims = [2,3,4,5,6,7,8,16,32,64]
+  latent_dims = [1,2,3,4,5,6,7,8,16,32,64]
   rec_loss = ["mse"]
   models = len(latent_dims) * len(rec_loss)
   i = 1
