@@ -535,7 +535,7 @@ class Decoder_Conv_AE_MNIST(BaseDecoder):
             ... torch.Size([2, 1, 28, 28])
     """
 
-    def __init__(self, args: dict):
+    def __init__(self, args: BaseAEConfig):
         BaseDecoder.__init__(self)
         self.input_dim = (1, 28, 28)
         self.latent_dim = args.latent_dim
