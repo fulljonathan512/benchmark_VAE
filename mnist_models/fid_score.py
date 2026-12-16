@@ -101,7 +101,11 @@ def evaluate_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, eva
     sampled_images = gmm_sampler.sample(num_samples=num_gt)
     save_images(sampled_images, sampled_img_dir)
 
-    reconstruced_images = trained_model.reconstruct(eval_dataset.to(device)).detach().cpu()
+    reconstruced_images = []
+    for img in eval_dataset:
+        reconstruced_image = trained_model.reconstruct(img)
+        reconstruced_images.append(reconstruced_image)
+
     save_images(reconstruced_images, recon_img_dir)
 
     # save recon images and compute fid
