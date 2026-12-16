@@ -103,7 +103,7 @@ def evaluate_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, eva
 
     reconstruced_images = []
     for img in eval_dataset:
-        reconstruced_image = trained_model.reconstruct(img)
+        reconstruced_image = trained_model.reconstruct(img.to(device)).detach().cpu()
         reconstruced_images.append(reconstruced_image)
 
     save_images(reconstruced_images, recon_img_dir)
