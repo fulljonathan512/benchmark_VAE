@@ -180,11 +180,11 @@ def save_eval_gt_images(eval_gt_dir: Path, eval_dataset, max_images: int | None 
     eval_gt_dir.mkdir(parents=True, exist_ok=True)
 
     count = 0
-    for idx, (img) in eval_dataset:
+    for img in eval_dataset:
         if max_images is not None and count >= max_images:
             break
 
-        out_path = eval_gt_dir / f"gt_img_{idx}.png"
+        out_path = eval_gt_dir / f"gt_img_{count}.png"
         vutils.save_image(img, str(out_path), normalize=True)
         count += 1
 
