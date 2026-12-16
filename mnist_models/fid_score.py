@@ -171,7 +171,7 @@ def calculate_frechet_distance(mu1, sigma1, mu2, sigma2, eps: float = 1e-6) -> f
 
     return diff.dot(diff) + np.trace(sigma1) + np.trace(sigma2) - 2 * np.trace(covmean)
 
-def save_eval_gt_images(eval_gt_dir: Path, test_loader: DataLoader, max_images: int | None = None) -> int:
+def save_eval_gt_images(eval_gt_dir: Path, eval_dataset, max_images: int | None = None) -> int:
     """Save MNIST test images as ground truth PNGs for FID/metrics.
 
     Returns the number of images written.
@@ -180,7 +180,7 @@ def save_eval_gt_images(eval_gt_dir: Path, test_loader: DataLoader, max_images: 
     eval_gt_dir.mkdir(parents=True, exist_ok=True)
 
     count = 0
-    for idx, (img, _) in enumerate(test_loader):
+    for idx, (img) in eval_dataset:
         if max_images is not None and count >= max_images:
             break
 
@@ -209,15 +209,15 @@ def main() -> None:
     for d in model_dirs:
         print(" -", d)
     
-    train_loader, eval_loader = prepare_mnist_data(project_root / "mnist_models")
+    train_dataset, eval_dataset = prepare_mnist_data(project_root / "mnist_models")
     eval_gt_dir = project_root / "mnist_models/eval_gt"
     max_images = None
-    num_gt = save_eval_gt_images(eval_gt_dir, eval_loader, max_images=max_images)
+    num_gt = save_eval_gt_images(eval_gt_dir, eval_dataset, max_images=max_images)
     print(num_gt)
     for model_dir in model_dirs:
         print(f"\nEvaluating model in: {model_dir}")
         # try:
-        evaluate_model(model_dir, project_root, eval_gt_dir, num_gt, eval_loader, train_loader)
+        evaluate_model(model_dir, project_root, eval_gt_dir, num_gt, eval_dataset, train_dataset)
         # except Exception as e:
         #     print(f"[ERROR] Evaluation failed for {model_dir}: {e}")
 
