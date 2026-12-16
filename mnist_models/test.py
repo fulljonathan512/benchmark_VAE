@@ -1,142 +1,148 @@
-from math import sqrt
-
-import deterministic_gaussian_sampling
-import numpy as np
-import matplotlib.pyplot as plt
 import torch
+import torchvision.datasets as datasets
+from pathlib import Path
+from pythae.models import VAE, VAEConfig
+from pythae.trainers import BaseTrainerConfig
+from pythae.pipelines.training import TrainingPipeline
+from pythae.models.nn.benchmarks.mnist import Encoder_Conv_VAE_MNIST, Decoder_Conv_AE_MNIST
 
-torch.set_printoptions(threshold=float("inf"))
+absolute_path = Path(__file__).resolve().parent
 
-N = 2 #dimensions
-L = 10  #number of points
-
-g2d = deterministic_gaussian_sampling.GaussianToDiracApproximation()
-
-approx = np.zeros((L, N))
-approx1 = np.zeros((L, N))
-
-# Sigma = np.array([[1., 0.3, 0.2],
-#                   [0.3, 0.9, 0.42],
-#                   [0.2, 0.42, 0.69]])
-
-Sigma = np.array([[1.,0.3],[0.3, 0.9]])
-
-
-mu = torch.rand(64,N)
-var = torch.rand(64,N)
-
+def train(train_dataset, eval_dataset, folder_name):
+    config = BaseTrainerConfig(
+        output_dir=str(absolute_path / 'results' / folder_name),
+        learning_rate=1e-4,
+        per_device_train_batch_size=64,
+        per_device_eval_batch_size=64,
+        num_epochs=100, # Change this to train the model a bit more
+        optimizer_cls="AdamW",
+        optimizer_params={"weight_decay": 0.05, "betas": (0.91, 0.99)}
+    )
 
 
+    model_config = VAEConfig(
+        input_dim=(1, 28, 28),
+        latent_dim=16
+    )
 
-result = g2d.approximate_double(
-    Sigma,
-    L,
-    N,
-    approx
-)
-
-
-
-result = g2d.approximate_snd_double(
-    L,
-    N,
-    approx1
-)
-
-print("Optimum: \n", approx)
-print("Standard: \n", approx1)
-
-
-chol = np.linalg.cholesky(Sigma)
-v = np.diag(chol)
-print("diag: \n", v)
+    model = VAE(
+        model_config=model_config,
+        encoder=Encoder_Conv_VAE_MNIST(model_config), 
+        decoder=Decoder_Conv_AE_MNIST(model_config) 
+    )
+    pipeline = TrainingPipeline(
+        training_config=config,
+        model=model
+    )
+    pipeline(
+        train_data=train_dataset,
+        eval_data=eval_dataset
+    )
 
 
-cholapprox =  approx1 @ chol
-# print("Moved: \n", cholapprox)
+# import os
+# from pythae.models import AutoModel
+# last_training = sorted(os.listdir('my_model'))[-1]
+# trained_model = AutoModel.load_from_folder(os.path.join('my_model', last_training, 'final_model'))
+# from pythae.samplers import NormalSampler
+# # create normal sampler
+# normal_samper = NormalSampler(
+#     model=trained_model
+# )
+# # sample
+# gen_data = normal_samper.sample(
+#     num_samples=25
+# )
+# import matplotlib.pyplot as plt
+# # show results with normal sampler
+# fig, axes = plt.subplots(nrows=5, ncols=5, figsize=(10, 10))
 
-# v = var.numpy()[:1]     # shape (1, 2)
-# vapprox = np.multiply(approx1, v)
-# print("Mul: \n", vapprox)
+# for i in range(5):
+#     for j in range(5):
+#         axes[i][j].imshow(gen_data[i*5 +j].cpu().squeeze(0), cmap='gray')
+#         axes[i][j].axis('off')
+# plt.tight_layout(pad=0.)
+# from pythae.samplers import GaussianMixtureSampler, GaussianMixtureSamplerConfig
+# # set up GMM sampler config
+# gmm_sampler_config = GaussianMixtureSamplerConfig(
+#     n_components=10
+# )
 
-ew, ev = np.linalg.eigh(Sigma)
-ew = np.diag(np.sqrt(ew))
+# # create gmm sampler
+# gmm_sampler = GaussianMixtureSampler(
+#     sampler_config=gmm_sampler_config,
+#     model=trained_model
+# )
 
-svdapprox = approx1 @ chol.T
-print("svd: \n", svdapprox)
+# # fit the sampler
+# gmm_sampler.fit(train_dataset)
+# # sample
+# gen_data = gmm_sampler.sample(
+#     num_samples=25
+# )
+# # show results with gmm sampler
+# fig, axes = plt.subplots(nrows=5, ncols=5, figsize=(10, 10))
 
-# parts = []
-# for v in var.numpy():
-#     parts.append(np.multiply(approx1, v))
-# a = np.concatenate(parts, axis=0)
+# for i in range(5):
+#     for j in range(5):
+#         axes[i][j].imshow(gen_data[i*5 +j].cpu().squeeze(0), cmap='gray')
+#         axes[i][j].axis('off')
+# plt.tight_layout(pad=0.)
+# ## ... the other samplers work the same
+# ## Visualizing reconstructions
+# reconstructions = trained_model.reconstruct(eval_dataset[:25].to(device)).detach().cpu()
+# # show reconstructions
+# fig, axes = plt.subplots(nrows=5, ncols=5, figsize=(10, 10))
 
-# a = torch.tensor(a)
-# print(a.size())
+# for i in range(5):
+#     for j in range(5):
+#         axes[i][j].imshow(reconstructions[i*5 + j].cpu().squeeze(0), cmap='gray')
+#         axes[i][j].axis('off')
+# plt.tight_layout(pad=0.)
+# # show the true data
+# fig, axes = plt.subplots(nrows=5, ncols=5, figsize=(10, 10))
 
-# p_exact = torch.tensor(approx)
-# p_std = torch.tensor(approx1)
+# for i in range(5):
+#     for j in range(5):
+#         axes[i][j].imshow(eval_dataset[i*5 +j].cpu().squeeze(0), cmap='gray')
+#         axes[i][j].axis('off')
+# plt.tight_layout(pad=0.)
+# ## Visualizing interpolations
+# interpolations = trained_model.interpolate(eval_dataset[:5].to(device), eval_dataset[5:10].to(device), granularity=10).detach().cpu()
+# # show interpolations
+# fig, axes = plt.subplots(nrows=5, ncols=10, figsize=(10, 5))
 
-# print("batch size: \n", mu.size(dim=0))
-# mu = torch.repeat_interleave(mu,repeats=L,dim=0)
-# print(p_std.size())
-
-
-
-# p_std = p_std.repeat(64,1)
-# var = torch.repeat_interleave(var, repeats=L,dim=0)
-
-
-# b = torch.mul(p_std, var)
-
-
-# ---------- Plot the points (2D) ----------
-fig, ax = plt.subplots(figsize=(8, 6))
-
-ax.scatter(
-    svdapprox[:, 0],
-    svdapprox[:, 1],
-    # svdapprox[:, 2],
-    color="tab:green",
-    s=80,
-    marker="x",
-    label="chol transposed",
-)
-
-
-ax.scatter(
-    cholapprox[:, 0],
-    cholapprox[:, 1],
-    # cholapprox[:, 2],
-    color="tab:blue",
-    s=80,
-    marker="^",
-    label="chol (standard normal)",
-)
-
-
-# approx -> points of approximate_double (Gaussian with covariance Sigma)
-ax.scatter(
-    approx[:, 0],
-    approx[:, 1],
-    # approx[:, 2],
-    color="tab:red",
-    s=80,
-    marker="o",
-    label="approx (coordinate-based, Sigma)",
-)
-
-# Reference: the coordinate origin (mu = 0)
-ax.set_title("Comparison of Dirac points: approx vs approx1")
-ax.set_xlabel("dim 0")
-ax.set_ylabel("dim 1")
-# ax.set_zlabel("dim 2")
-ax.legend()
-
-# Ensure equal scaling on all axes so distances/covariances are visually honest
-ax.set_aspect("equal")
-
-plt.tight_layout()
-plt.show()
+# for i in range(5):
+#     for j in range(10):
+#         axes[i][j].imshow(interpolations[i, j].cpu().squeeze(0), cmap='gray')
+#         axes[i][j].axis('off')
+# plt.tight_layout(pad=0.)
 
 
-del g2d
+def main():
+  device = "cuda" if torch.cuda.is_available() else "cpu"
+  
+  mnist_trainset = datasets.MNIST(root='../../data', train=True, download=True, transform=None)
+  mnist_evalset = datasets.MNIST(root='../../data', train=False, download=True, transform=None)
+  
+  train_dataset = mnist_trainset.data.reshape(-1, 1, 28, 28) / 255.
+  eval_dataset = mnist_evalset.data.reshape(-1, 1, 28, 28) / 255.
+
+  latent_dims = [16] # [1,2,3,4,5,6,7,8,16,32,64]
+  rec_loss = ["mse"]
+  models = len(latent_dims) * len(rec_loss)
+  i = 1
+  for ld in latent_dims:
+    print(f"train model: vae_mnist_{ld}_{rec_loss[0]}  | ({i}/{models})")
+    try:
+      train(
+        train_dataset=train_dataset, 
+        eval_dataset=eval_dataset,  
+        folder_name=f"vae_model_mnist_{ld}_{rec_loss[0]}"
+      )
+    except Exception as e:
+      print(f"Operation failed: {e}")
+    i = i+1
+
+if __name__ == "__main__":
+  main()
