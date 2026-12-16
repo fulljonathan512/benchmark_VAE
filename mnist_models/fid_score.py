@@ -59,12 +59,14 @@ def prepare_mnist_data(project_root: Path):
     return train_dataset, eval_dataset
 
 def save_images(images, dir):
+    count = 0
     for img in images:
         vutils.save_image(
             img,
-            os.path.join(dir,f"img_{i}.png"),
+            os.path.join(dir,f"img_{count}.png"),
             normalize=True,
         )
+        count += 1
 
 
 def evaluate_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, eval_dataset: DataLoader, train_dataset: DataLoader) -> None:
