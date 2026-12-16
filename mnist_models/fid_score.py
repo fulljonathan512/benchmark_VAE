@@ -87,6 +87,7 @@ def prepare_mnist_data(project_root: Path) -> tuple[DataLoader]:
         download=True,
         transform=transform,
     )
+    train_dataset.data.unsqueeze(1).float() / 255.0
 
     eval_dataset = datasets.MNIST(
         root=str(data_root),
@@ -94,6 +95,7 @@ def prepare_mnist_data(project_root: Path) -> tuple[DataLoader]:
         download=True,
         transform=transform,
     )
+    eval_dataset.data.unsqueeze(1).float() / 255.0
 
     train_data_loader = DataLoader(train_dataset, batch_size=1, shuffle=False, num_workers=0)
     eval_data_loader = DataLoader(eval_dataset, batch_size=1, shuffle=False, num_workers=0)
@@ -145,24 +147,20 @@ def evaluate_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, eva
     print("FID ** Reconstruction / Random sample / Interpolation ** FID ")
     print(metrics)
 
-    model = load_model_from_dir(model_dir)
-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-    model.to(device)
-
     # Log to mlflow
-    mlflow_db_path = project_root / "results/mlflow.db"
-    setup_mlflow(mlflow_db_path)
+    # mlflow_db_path = project_root / "results/mlflow.db"
+    # setup_mlflow(mlflow_db_path)
 
-    run_name = f"metrics_{model_dir.parent.name}"
-    with mlflow.start_run(run_name=run_name):
-        mlflow.log_param("model_dir", str(model_dir))
-        mlflow.log_param("latent_dim", model.model_config.latent_dim)
-        mlflow.log_param("reconstruction_loss", model.model_config.reconstruction_loss)
-        mlflow.log_param("num_images", num_gt)
+    # run_name = f"metrics_{model_dir.parent.name}"
+    # with mlflow.start_run(run_name=run_name):
+    #     mlflow.log_param("model_dir", str(model_dir))
+    #     mlflow.log_param("latent_dim", model.model_config.latent_dim)
+    #     mlflow.log_param("reconstruction_loss", model.model_config.reconstruction_loss)
+    #     mlflow.log_param("num_images", num_gt)
 
-        mlflow.log_metric("Recon FID", metrics["recon_fid"])
-        mlflow.log_metric("Sample FID", metrics["sample_fid"])
-        mlflow.log_metric("Interpolated FID", metrics["interp_fid"])
+    #     mlflow.log_metric("Recon FID", metrics["recon_fid"])
+    #     mlflow.log_metric("Sample FID", metrics["sample_fid"])
+    #     mlflow.log_metric("Interpolated FID", metrics["interp_fid"])
 
 @torch.no_grad()
 def save_recon_images(model, val_dataloader: DataLoader, dir, device):
