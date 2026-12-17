@@ -58,17 +58,6 @@ def prepare_mnist_data(project_root: Path):
     
     return train_dataset, eval_dataset
 
-def save_images(images, dir):
-    count = 0
-    for img in images:
-        vutils.save_image(
-            img,
-            os.path.join(dir,f"img_{count}.png"),
-            normalize=True,
-        )
-        count += 1
-
-
 def evaluate_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, eval_dataset: DataLoader, train_dataset: DataLoader) -> None:
     """Evaluate one DVAE MNIST model and log metrics to mlflow."""
 
@@ -85,33 +74,47 @@ def evaluate_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, eva
     Path(interp_img_dir).mkdir(exist_ok=True)
 
 
-    metrics = {}
+    # metrics = {}
 
-    gmm_sampler_config = GaussianMixtureSamplerConfig(n_components=10)
+    # gmm_sampler_config = GaussianMixtureSamplerConfig(n_components=10)
 
-    # create gmm sampler
-    gmm_sampler = GaussianMixtureSampler(
-        sampler_config=gmm_sampler_config,
-        model=trained_model
-    )
+    # # create gmm sampler
+    # gmm_sampler = GaussianMixtureSampler(
+    #     sampler_config=gmm_sampler_config,
+    #     model=trained_model
+    # )
 
-    # fit the sampler
-    gmm_sampler.fit(train_dataset)
+    # # fit the sampler
+    # gmm_sampler.fit(train_dataset)
 
-    sampled_images = gmm_sampler.sample(num_samples=num_gt)
-    save_images(sampled_images, sampled_img_dir)
+    # sampled_images = gmm_sampler.sample(num_samples=num_gt)
+    # save_images(sampled_images, sampled_img_dir)
 
-    # Reconstruct batch-wise: iterating directly over the eval tensor yields single
-    # unbatched images of shape [C x H x W], but the model expects [B x C x H x W].
-    reconstruced_images = []
-    eval_loader = DataLoader(eval_dataset, batch_size=64, shuffle=False)
-    with torch.no_grad():
-        for batch in eval_loader:
-            reconstruced_batch = trained_model.reconstruct(batch.to(device)).detach().cpu()
-            reconstruced_images.append(reconstruced_batch)
-    reconstruced_images = torch.cat(reconstruced_images, dim=0)
+    # # Reconstruct batch-wise: iterating directly over the eval tensor yields single
+    # # unbatched images of shape [C x H x W], but the model expects [B x C x H x W].
+    # reconstruced_images = []
+    # eval_loader = DataLoader(eval_dataset, batch_size=64, shuffle=False)
+    # with torch.no_grad():
+    #     for batch in eval_loader:
+    #         reconstruced_batch = trained_model.reconstruct(batch.to(device)).detach().cpu()
+    #         reconstruced_images.append(reconstruced_batch)
+    # reconstruced_images = torch.cat(reconstruced_images, dim=0)
 
-    save_images(reconstruced_images, recon_img_dir)
+    # save_images(reconstruced_images, recon_img_dir)
+
+    # interpolated images
+    interp_images = []
+    num_gt = 5
+    pairs = torch.randint(num_gt, (num_gt,2))
+    for (first_tensor, second_tensor) in pairs:
+        interp_img = trained_model.interpolate(eval_dataset[first_tensor],eval_dataset[second_tensor], 3)
+        print(interp_img.size())
+        print(interp_img.dim())
+        interp_images.append(interp_img)
+    
+    save_images(interp_images, interp_img_dir)
+
+
 
     # save recon images and compute fid
     recon_fid = compute_fid_on_datasets(recon_img_dir, eval_gt_dir)
@@ -121,7 +124,8 @@ def evaluate_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, eva
     sample_fid = compute_fid_on_datasets(sampled_img_dir,eval_gt_dir)
     metrics.update({"sample_fid": sample_fid})
 
-    metrics.update({"interp_fid": 0})
+    interp_fid = compute_fid_on_datasets(interp_img_dir, eval_gt_dir)
+    metrics.update({"interp_fid": interp_fid})
 
     print("FID ** Reconstruction / Random sample / Interpolation ** FID ")
     print(metrics)
@@ -182,21 +186,17 @@ def calculate_frechet_distance(mu1, sigma1, mu2, sigma2, eps: float = 1e-6) -> f
 
     return diff.dot(diff) + np.trace(sigma1) + np.trace(sigma2) - 2 * np.trace(covmean)
 
-def save_eval_gt_images(eval_gt_dir: Path, eval_dataset, max_images: int | None = None) -> int:
-    """Save MNIST test images as ground truth PNGs for FID/metrics.
-
-    Returns the number of images written.
-    """
-
-    eval_gt_dir.mkdir(parents=True, exist_ok=True)
+def save_images(images, dir, max_images: int | None = None) -> int:
+    dir.mkdir(parents=True, exist_ok=True)
 
     count = 0
-    for img in eval_dataset:
+
+    for img in images:
         if max_images is not None and count >= max_images:
             break
 
-        out_path = eval_gt_dir / f"gt_img_{count}.png"
-        vutils.save_image(img, str(out_path), normalize=True)
+        out_path = dir / f"img_{count}.png"
+        vutils.save_image(img, os.path.join(dir,f"img_{count}.png"), normalize=True)
         count += 1
 
     return count
@@ -206,7 +206,7 @@ def save_eval_gt_images(eval_gt_dir: Path, eval_dataset, max_images: int | None 
 
 
 def main() -> None:
-    set_seed(42)
+    set_seed(8)
 
     project_root = get_project_root()
     mnist_models_root = project_root / "mnist_models/results"
@@ -223,7 +223,7 @@ def main() -> None:
     train_dataset, eval_dataset = prepare_mnist_data(project_root / "mnist_models")
     eval_gt_dir = project_root / "mnist_models/eval_gt"
     max_images = None
-    num_gt = save_eval_gt_images(eval_gt_dir, eval_dataset, max_images=max_images)
+    num_gt = save_images(eval_dataset, eval_gt_dir, max_images=max_images)
     print(num_gt)
     for model_dir in model_dirs:
         print(f"\nEvaluating model in: {model_dir}")
