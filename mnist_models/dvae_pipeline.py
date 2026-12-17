@@ -3,20 +3,15 @@ import pathlib
 from pathlib import Path
 
 import mlflow
-import numpy as np
+from mnist_models.vae_pipeline import Decoder_Conv_AE_MNIST, Encoder_Conv_VAE_MNIST
 from pythae.models import DVAE, DVAEConfig
 from pythae.pipelines import TrainingPipeline
 from pythae.trainers import BaseTrainerConfig
 from pythae.trainers.training_callbacks import MLFlowCallback
-from torchvision import datasets, transforms
+import torchvision.datasets as datasets
 
 logger = logging.getLogger(__name__)
 
-# NOTE: the former `logging.disable(logging.CRITICAL)` line was removed. That
-# call mutes EVERY logger in the whole process (trainer, metric printer,
-# mlflow, ...) and is what made INFO logs disappear (process-wide disable).
-# Configure the ROOT logger instead so child loggers propagate to the console.
-# logging.disable(logging.NOTSET) simply guarantees no global mute is active.
 logging.disable(logging.CRITICAL)
 
 if not logging.root.handlers:
@@ -38,17 +33,24 @@ def dvaeModels(train_data, eval_data, latent_dim, rec_loss, gauss_app, num_gauss
   )
 
   model = DVAE(
-    model_config=model_config
+    model_config=model_config,
+    encoder=Encoder_Conv_VAE_MNIST(model_config),
+    decoder=Decoder_Conv_AE_MNIST(model_config)
   )
 
-  # Load trainer config from JSON next to this script (works both locally and in Docker)
-  training_config_path = absolute_path / 'base_training_config.json'
-  training_config = BaseTrainerConfig.from_json_file(str(training_config_path))
-  training_config.output_dir = str(absolute_path / 'results' / folder_name)
+  training_config = BaseTrainerConfig(
+    output_dir=str(absolute_path / 'results' / folder_name),
+    learning_rate=1e-4,
+    per_device_train_batch_size=64,
+    per_device_eval_batch_size=64,
+    num_epochs=100,
+    optimizer_cls="AdamW",
+    optimizer_params={"weight_decay": 0.05, "betas": (0.91, 0.99)}
+  )
 
   mlflow_db_path = pathlib.Path(f"{absolute_path}/../results/mlflow.db")
   mlflow.set_tracking_uri(f"sqlite:///{mlflow_db_path}")
-  mlflow.set_experiment("MNIST-Dataset")
+  mlflow.set_experiment("MNIST-Training")
 
   callbacks = []
   mlflow_cb = MLFlowCallback()
@@ -70,24 +72,10 @@ def getDataset(folderpath):
   if not dataset_dir.exists():
     dataset_dir.mkdir(parents=True, exist_ok=True)
 
-  train_set = datasets.MNIST(
-    root=dataset_dir,
-    train=True,
-    download=True,
-    transform=transforms.ToTensor()
-  )
-  train_data = train_set.data.unsqueeze(1).float() / 255.0
+  mnist_trainset = datasets.MNIST(root=dataset_dir, train=True, download=True, transform=None)
+  mnist_evalset = datasets.MNIST(root=dataset_dir, train=False, download=True, transform=None)
   
-
-  eval_set = datasets.MNIST(
-    root=dataset_dir,
-    train=False,
-    download=True,
-    transform=transforms.ToTensor()
-  )
-  eval_data = eval_set.data.unsqueeze(1).float() / 255.0
-  
-  return train_data, eval_data
+  return mnist_trainset.data.reshape(-1, 1, 28, 28) / 255., mnist_evalset.data.reshape(-1, 1, 28, 28) / 255.
   
 def main():
   train_data, eval_data = getDataset("data/MNIST")
@@ -102,7 +90,7 @@ def main():
     for ga in gaus_approxs:
       for ngp in num_gauss_ps:
         if(ga != "fib" or ld <= 6):
-          print(f"train model: dvae_mnist_{ld}_{rec_loss[0]}_{ga}_{ngp}  | ({i}/{models})")
+          print(f"train model: dvae_{ld}_{rec_loss[0]}_{ga}_{ngp}  | ({i}/{models})")
           try:
               dvaeModels(
                 train_data=train_data, 
@@ -111,7 +99,7 @@ def main():
                 rec_loss=rec_loss[0], 
                 gauss_app= ga, 
                 num_gauss_p=ngp,
-                folder_name=f"dvae_model_mnist_{ld}_{rec_loss[0]}_{ga}_{ngp}"
+                folder_name=f"dvae_{ld}_{rec_loss[0]}_{ga}_{ngp}"
               )
           except Exception as e:
               print(f"Operation failed: {e}")

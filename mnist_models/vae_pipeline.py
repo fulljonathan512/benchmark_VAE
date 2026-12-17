@@ -9,33 +9,11 @@ from pythae.models import VAE, VAEConfig
 from pythae.pipelines import TrainingPipeline
 from pythae.trainers import BaseTrainerConfig
 from pythae.trainers.training_callbacks import MLFlowCallback
+from pythae.models.nn.benchmarks.mnist import Encoder_Conv_VAE_MNIST, Decoder_Conv_AE_MNIST
 
 logger = logging.getLogger(__name__)
 
-# Configure logging at the ROOT level so INFO messages from every module
-# (pythae trainer, metric printer, mlflow, ...) reach the console. Loggers are
-# hierarchical: messages from child loggers (e.g. "pythae.trainers...") are
-# handled by their own handlers if any, otherwise they propagate to the root
-# logger. With no handler on the root logger, INFO output is silently dropped
-# at the root's default WARNING level.
-#
-# This is what makes logs appear in the Docker image too: there pythae is
-# installed fresh from Git (`-e git+...benchmark_VAE.git#egg=pythae`), which
-# does not carry the per-module console handlers used in the local checkout.
-#
-# logging.disable() undoes any global logging.disable() side-effect triggered
-# by importing a module such as dvae_pipeline / fcdvae_pipeline (process-wide
-# mute, sets the disable level to CRITICAL).
 logging.disable(logging.CRITICAL)
-
-# Idempotent root setup: basicConfig only installs a handler if the root
-# logger has none, and this same block exists in the other pipeline scripts.
-# if not logging.root.handlers:
-#     logging.basicConfig(
-#         level=logging.INFO,
-#         format="%(message)s",
-#         datefmt="%H:%M:%S",
-#     )
 
 absolute_path = Path(__file__).resolve().parent
 
@@ -48,15 +26,24 @@ def vaeModels(train_data, eval_data, latent_dim, rec_loss, folder_name):
 
   model = VAE(
     model_config=model_config,
+    encoder=Encoder_Conv_VAE_MNIST(model_config), 
+    decoder=Decoder_Conv_AE_MNIST(model_config) 
   )
 
-  training_config_path = absolute_path / 'base_training_config.json'
-  training_config = BaseTrainerConfig.from_json_file(str(training_config_path))
-  training_config.output_dir = str(absolute_path / 'results' / folder_name)
+  training_config = BaseTrainerConfig(
+        output_dir=str(absolute_path / 'results' / folder_name),
+        learning_rate=1e-4,
+        per_device_train_batch_size=64,
+        per_device_eval_batch_size=64,
+        num_epochs=100,
+        optimizer_cls="AdamW",
+        optimizer_params={"weight_decay": 0.05, "betas": (0.91, 0.99)}
+    )
+
   
   mlflow_db_path = pathlib.Path(f"{absolute_path}/../results/mlflow.db")
   mlflow.set_tracking_uri(f"sqlite:///{mlflow_db_path}")
-  mlflow.set_experiment("MNIST-Dataset")
+  mlflow.set_experiment("MNIST-Training")
 
   callbacks = []
   mlflow_cb = MLFlowCallback()
@@ -73,21 +60,21 @@ def vaeModels(train_data, eval_data, latent_dim, rec_loss, folder_name):
 
   
 def main():
-  train_data, eval_data = getDataset("./data/MNIST")
+  train_set, eval_set = getDataset("./data/MNIST")
 
   latent_dims = [1,2,3,4,5,6,7,8,16,32,64]
   rec_loss = ["mse"]
   models = len(latent_dims) * len(rec_loss)
   i = 1
   for ld in latent_dims:
-    print(f"train model: vae_mnist_{ld}_{rec_loss[0]}  | ({i}/{models})")
+    print(f"train model: vae_{ld}_{rec_loss[0]}  | ({i}/{models})")
     try:
       vaeModels(
-        train_data=train_data, 
-        eval_data=eval_data, 
+        train_data=train_set, 
+        eval_data=eval_set, 
         latent_dim=ld, 
         rec_loss=rec_loss[0], 
-        folder_name=f"vae_model_mnist_{ld}_{rec_loss[0]}"
+        folder_name=f"vae_{ld}_{rec_loss[0]}"
       )
     except Exception as e:
       print(f"Operation failed: {e}")

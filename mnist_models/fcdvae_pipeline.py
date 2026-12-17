@@ -6,25 +6,14 @@ import mlflow
 from dvae_pipeline import getDataset
 
 from pythae.models import FCDVAE, FCDVAEConfig
+from pythae.models.nn.benchmarks.mnist import Encoder_Conv_FCDVAE_MNIST, Decoder_Conv_AE_MNIST
 from pythae.pipelines import TrainingPipeline
 from pythae.trainers import BaseTrainerConfig
 from pythae.trainers.training_callbacks import MLFlowCallback
 
 logger = logging.getLogger(__name__)
 
-# NOTE: the former `logging.disable(logging.CRITICAL)` line was removed. That
-# call mutes EVERY logger in the whole process (trainer, metric printer,
-# mlflow, ...) and is what made INFO logs disappear (process-wide disable).
-# Configure the ROOT logger instead so child loggers propagate to the console.
-# logging.disable(logging.NOTSET) simply guarantees no global mute is active.
 logging.disable(logging.CRITICAL)
-
-# if not logging.root.handlers:
-#     logging.basicConfig(
-#         level=logging.INFO,
-#         format="%(message)s",
-#         datefmt="%H:%M:%S",
-#     )
 
 absolute_path = Path(__file__).resolve().parent
 
@@ -38,16 +27,25 @@ def fcdvaeModels(train_data, eval_data, latent_dim, rec_loss, gauss_app, num_gau
   )
 
   model = FCDVAE(
-    model_config=model_config
+    model_config=model_config,
+    encoder=Encoder_Conv_FCDVAE_MNIST(model_config),
+    decoder=Decoder_Conv_AE_MNIST(model_config)
   )
 
-  training_config_path = absolute_path / 'base_training_config.json'
-  training_config = BaseTrainerConfig.from_json_file(str(training_config_path))
-  training_config.output_dir = str(absolute_path / 'results' / folder_name)
+
+  training_config = BaseTrainerConfig(
+    output_dir = str(absolute_path / 'results' / folder_name),
+    learning_rate=1e-4,
+    per_device_train_batch_size=64,
+    per_device_eval_batch_size=64,
+    num_epochs=100,
+    optimizer_cls="AdamW",
+    optimizer_params={"weight_decay": 0.05, "betas": (0.91, 0.99)}
+  )
 
   mlflow_db_path = pathlib.Path(f"{absolute_path}/../results/mlflow.db")
   mlflow.set_tracking_uri(f"sqlite:///{mlflow_db_path}")
-  mlflow.set_experiment("MNIST-Dataset")
+  mlflow.set_experiment("MNIST-Training")
 
   callbacks = []
   mlflow_cb = MLFlowCallback()
@@ -77,7 +75,7 @@ def main():
     for ga in gaus_approxs:
       for ngp in num_gauss_ps:
         if(ga != "fib" or ld <= 6):
-          print(f"train model: fcdvae_mnist_{ld}_{rec_loss[0]}_{ga}_{ngp}  | ({i}/{models})")
+          print(f"train model: fcdvae_{ld}_{rec_loss[0]}_{ga}_{ngp}  | ({i}/{models})")
           try:
               fcdvaeModels(
                 train_data=train_data, 
@@ -86,7 +84,7 @@ def main():
                 rec_loss=rec_loss[0], 
                 gauss_app= ga, 
                 num_gauss_p=ngp,
-                folder_name=f"fcdvae_model_mnist_{ld}_{rec_loss[0]}_{ga}_{ngp}"
+                folder_name=f"fcdvae_{ld}_{rec_loss[0]}_{ga}_{ngp}"
               )
           except Exception as e:
               print(f"Operation failed: {e}")
