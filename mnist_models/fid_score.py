@@ -58,7 +58,7 @@ def prepare_mnist_data(project_root: Path):
     
     return train_dataset, eval_dataset
 
-def evaluate_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, eval_dataset: DataLoader, train_dataset: DataLoader) -> None:
+def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dataset) -> None:
     """Evaluate one DVAE MNIST model and log metrics to mlflow."""
 
     trained_model = load_model_from_dir(model_dir)
@@ -74,61 +74,68 @@ def evaluate_model(model_dir: Path, project_root: Path, eval_gt_dir, num_gt, eva
     Path(interp_img_dir).mkdir(exist_ok=True)
 
 
-    # metrics = {}
+    metrics = {}
 
-    # gmm_sampler_config = GaussianMixtureSamplerConfig(n_components=10)
+    gmm_sampler_config = GaussianMixtureSamplerConfig(n_components=10)
 
-    # # create gmm sampler
-    # gmm_sampler = GaussianMixtureSampler(
-    #     sampler_config=gmm_sampler_config,
-    #     model=trained_model
-    # )
+    # create gmm sampler
+    gmm_sampler = GaussianMixtureSampler(
+        sampler_config=gmm_sampler_config,
+        model=trained_model
+    )
 
-    # # fit the sampler
-    # gmm_sampler.fit(train_dataset)
+    # fit the sampler
+    gmm_sampler.fit(train_dataset)
 
-    # sampled_images = gmm_sampler.sample(num_samples=num_gt)
-    # save_images(sampled_images, sampled_img_dir)
+    sampled_images = gmm_sampler.sample(num_samples=num_gt)
+    save_images(sampled_images, sampled_img_dir)
 
-    # # Reconstruct batch-wise: iterating directly over the eval tensor yields single
-    # # unbatched images of shape [C x H x W], but the model expects [B x C x H x W].
-    # reconstruced_images = []
-    # eval_loader = DataLoader(eval_dataset, batch_size=64, shuffle=False)
-    # with torch.no_grad():
-    #     for batch in eval_loader:
-    #         reconstruced_batch = trained_model.reconstruct(batch.to(device)).detach().cpu()
-    #         reconstruced_images.append(reconstruced_batch)
-    # reconstruced_images = torch.cat(reconstruced_images, dim=0)
+    # Reconstruct batch-wise: iterating directly over the eval tensor yields single
+    # unbatched images of shape [C x H x W], but the model expects [B x C x H x W].
+    reconstruced_images = []
+    eval_loader = DataLoader(eval_dataset, batch_size=64, shuffle=False)
+    with torch.no_grad():
+        for batch in eval_loader:
+            reconstruced_batch = trained_model.reconstruct(batch.to(device)).detach().cpu()
+            reconstruced_images.append(reconstruced_batch)
+    reconstruced_images = torch.cat(reconstruced_images, dim=0)
 
-    # save_images(reconstruced_images, recon_img_dir)
+    save_images(reconstruced_images, recon_img_dir)
 
-    # interpolated images
     interp_images = []
-    num_gt = 5
+    
     pairs = torch.randint(num_gt, (num_gt,2))
     for (first_tensor, second_tensor) in pairs:
-        interp_img = trained_model.interpolate(eval_dataset[first_tensor],eval_dataset[second_tensor], 3)
-        print(interp_img.size())
-        print(interp_img.dim())
+        first = eval_dataset[first_tensor].to(device)
+        second = eval_dataset[second_tensor].to(device)
+        interp_img = trained_model.interpolate(first, second, 3)[:,1,:,:]
         interp_images.append(interp_img)
     
     save_images(interp_images, interp_img_dir)
 
-
-
     # save recon images and compute fid
     recon_fid = compute_fid_on_datasets(recon_img_dir, eval_gt_dir)
-    metrics.update({"recon_fid": recon_fid})
+    # metrics.update({"recon_fid": recon_fid})
 
     # save random samples and compute fid
     sample_fid = compute_fid_on_datasets(sampled_img_dir,eval_gt_dir)
-    metrics.update({"sample_fid": sample_fid})
+    # metrics.update({"sample_fid": sample_fid})
 
     interp_fid = compute_fid_on_datasets(interp_img_dir, eval_gt_dir)
-    metrics.update({"interp_fid": interp_fid})
+    # metrics.update({"interp_fid": interp_fid})
 
     print("FID ** Reconstruction / Random sample / Interpolation ** FID ")
-    print(metrics)
+
+    run_name = f"metrics_{model_dir.parent.name}"
+    with mlflow.start_run(run_name=run_name):
+        mlflow.log_param("model_dir", str(model_dir))
+        mlflow.log_param("latent_dim", model.model_config.latent_dim)
+        mlflow.log_param("reconstruction_loss", model.model_config.reconstruction_loss)
+        mlflow.log_param("num_images", num_gt)
+
+        mlflow.log_metric("Recon FID", recon_fid)
+        mlflow.log_metric("Sample FID", sample_fid)
+        mlflow.log_metric("Interpolated FID", interp_fid)
 
 
 def compute_fid_on_datasets(path1: Path, path2: Path) -> float:
@@ -201,9 +208,9 @@ def save_images(images, dir, max_images: int | None = None) -> int:
 
     return count
 
-
-
-
+def setup_mlflow(mlflow_db_path: Path, experiment_name: str = "MNIST-FID") -> None:
+    mlflow.set_tracking_uri(f"sqlite:///{mlflow_db_path}")
+    mlflow.set_experiment(experiment_name)
 
 def main() -> None:
     set_seed(8)
@@ -219,16 +226,20 @@ def main() -> None:
     print("Found model directories:")
     for d in model_dirs:
         print(" -", d)
-    
+
+    mlflow_db_path = project_root / "results/mlflow.db"
+    setup_mlflow(mlflow_db_path)
+
     train_dataset, eval_dataset = prepare_mnist_data(project_root / "mnist_models")
     eval_gt_dir = project_root / "mnist_models/eval_gt"
+    print(eval_dataset.size())
     max_images = None
     num_gt = save_images(eval_dataset, eval_gt_dir, max_images=max_images)
     print(num_gt)
     for model_dir in model_dirs:
         print(f"\nEvaluating model in: {model_dir}")
         # try:
-        evaluate_model(model_dir, project_root, eval_gt_dir, num_gt, eval_dataset, train_dataset)
+        evaluate_model(model_dir, eval_gt_dir, num_gt, eval_dataset, train_dataset)
         # except Exception as e:
         #     print(f"[ERROR] Evaluation failed for {model_dir}: {e}")
 

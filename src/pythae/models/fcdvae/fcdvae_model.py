@@ -1,5 +1,5 @@
 import os
-from typing import Optional
+from typing import Optional, override
 
 import deterministic_gaussian_sampling
 from deterministic_gaussian_sampling_fibonacci import sample_gaussian_fibonacci
@@ -139,6 +139,15 @@ class FCDVAE(BaseAE):
         mu = torch.repeat_interleave(mu,repeats=numberOfDiracMixture,dim=0)
 
         return mu + b
+
+    @override
+    def reconstruct(self, inputs: torch.Tensor):
+        return self.decoder(self.encoder(inputs).embeddings)["reconstruction"]
+
+    @override
+    def interpolate(self, starting_inputs: torch.Tensor, ending_inputs: torch.Tensor, granularity: int = 10):
+        mid_latent_space = self.encoder(starting_inputs).embeddings + self.encoder(ending_inputs).embeddings / 2
+        return self.decoder(mid_latent_space)["reconstruction"]
 
     def get_nll(self, data, n_samples=1, batch_size=100):
         """
