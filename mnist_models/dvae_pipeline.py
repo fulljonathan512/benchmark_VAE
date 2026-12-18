@@ -3,7 +3,7 @@ import pathlib
 from pathlib import Path
 
 import mlflow
-from mnist_models.vae_pipeline import Decoder_Conv_AE_MNIST, Encoder_Conv_VAE_MNIST
+from pythae.models.nn.benchmarks.mnist import Encoder_Conv_VAE_MNIST, Decoder_Conv_AE_MNIST
 from pythae.models import DVAE, DVAEConfig
 from pythae.pipelines import TrainingPipeline
 from pythae.trainers import BaseTrainerConfig
