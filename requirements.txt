@@ -1,3 +1,5 @@
+--extra-index-url https://download.pytorch.org/whl/cu126
+
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.3
 aiosignal==1.4.0
@@ -94,9 +96,9 @@ sqlparse==0.6.0
 starlette==1.7.0
 sympy==1.14.0
 threadpoolctl==3.6.0
-torch==2.13.0
+torch==2.13.0+cu126
 torchaudio==2.11.1
-torchvision==0.28.0
+torchvision==0.28.0+cu126
 tqdm==4.70.0
 typing-inspection==0.4.3
 typing_extensions==4.16.0
