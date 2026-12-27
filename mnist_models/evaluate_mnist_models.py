@@ -88,7 +88,7 @@ def find_mnist_model_dirs(mnist_models_root: Path) -> List[Path]:
     """Find all MNIST model directories."""
 
     model_dirs: List[Path] = []
-    for p in mnist_models_root.glob("*_model_mnist_*"):
+    for p in mnist_models_root.glob("*vae_*_mse_*"):
         if p.is_dir():
           for f in p.iterdir():
            if f.is_dir()  and (f / "final_model" / "model.pt").is_file():
