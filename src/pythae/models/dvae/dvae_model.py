@@ -145,7 +145,7 @@ class DVAE(BaseAE):
     def interpolate(self, starting_inputs: torch.Tensor, ending_inputs: torch.Tensor, granularity: int = 10):
         starting_inputs = torch.unsqueeze(starting_inputs, 0)
         ending_inputs = torch.unsqueeze(ending_inputs, 0)
-        mid_latent_space = self.encoder(starting_inputs).embedding + self.encoder(ending_inputs).embedding / 2
+        mid_latent_space = (self.encoder(starting_inputs).embedding + self.encoder(ending_inputs).embedding) / 2
         return self.decoder(mid_latent_space)["reconstruction"].repeat(1,granularity,1,1)
 
     def get_nll(self, data, n_samples=1, batch_size=100):
