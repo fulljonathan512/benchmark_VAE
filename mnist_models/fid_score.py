@@ -92,15 +92,15 @@ def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dat
 
     # Reconstruct batch-wise: iterating directly over the eval tensor yields single
     # unbatched images of shape [C x H x W], but the model expects [B x C x H x W].
-    reconstruced_images = []
+    reconstructed_images = []
     eval_loader = DataLoader(eval_dataset, batch_size=64, shuffle=False)
     with torch.no_grad():
         for batch in eval_loader:
-            reconstruced_batch = trained_model.reconstruct(batch.to(device)).detach().cpu()
-            reconstruced_images.append(reconstruced_batch)
-    reconstruced_images = torch.cat(reconstruced_images, dim=0)
+            reconstructed_batch = trained_model.reconstruct(batch.to(device)).detach().cpu()
+            reconstructed_images.append(reconstructed_batch)
+    reconstructed_images = torch.cat(reconstructed_images, dim=0)
 
-    save_images(reconstruced_images, recon_img_dir)
+    save_images(reconstructed_images, recon_img_dir)
 
     interp_images = []
     
