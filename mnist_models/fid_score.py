@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import json
 import os
 from pathlib import Path
@@ -89,6 +90,7 @@ def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dat
 
     sampled_images = gmm_sampler.sample(num_samples=num_gt)
     save_images(sampled_images, sampled_img_dir)
+    del sampled_images
 
     # Reconstruct batch-wise: iterating directly over the eval tensor yields single
     # unbatched images of shape [C x H x W], but the model expects [B x C x H x W].
@@ -101,17 +103,24 @@ def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dat
     reconstructed_images = torch.cat(reconstructed_images, dim=0)
 
     save_images(reconstructed_images, recon_img_dir)
+    del reconstructed_images
 
     interp_images = []
-    
-    pairs = torch.randint(num_gt, (num_gt,2))
-    for (first_tensor, second_tensor) in pairs:
-        first = eval_dataset[first_tensor].to(device)
-        second = eval_dataset[second_tensor].to(device)
-        interp_img = trained_model.interpolate(first, second, 3)[:,1,:,:]
-        interp_images.append(interp_img)
-    
+    granularity = 3
+    interp_batch_size = 256
+    pairs = torch.randint(len(eval_dataset), (num_gt, 2))
+    with torch.no_grad():
+        for start in range(0, num_gt, interp_batch_size):
+            pair_batch = pairs[start : start + interp_batch_size]
+            first = eval_dataset[pair_batch[:, 0]].to(device)
+            second = eval_dataset[pair_batch[:, 1]].to(device)
+            # interpolate returns [B x granularity x C x H x W]: keep the middle step
+            interp_batch = trained_model.interpolate(first, second, granularity)[:, granularity // 2]
+            for img in interp_batch.detach().cpu():
+                interp_images.append(img)
+
     save_images(interp_images, interp_img_dir)
+    del interp_images
 
     # save recon images and compute fid
     recon_fid = compute_fid_on_datasets(recon_img_dir, eval_gt_dir)
@@ -129,13 +138,18 @@ def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dat
     run_name = f"metrics_{model_dir.parent.name}"
     with mlflow.start_run(run_name=run_name):
         mlflow.log_param("model_dir", str(model_dir))
-        mlflow.log_param("latent_dim", model.model_config.latent_dim)
-        mlflow.log_param("reconstruction_loss", model.model_config.reconstruction_loss)
+        mlflow.log_param("latent_dim", trained_model.model_config.latent_dim)
         mlflow.log_param("num_images", num_gt)
 
         mlflow.log_metric("Recon FID", recon_fid)
         mlflow.log_metric("Sample FID", sample_fid)
         mlflow.log_metric("Interpolated FID", interp_fid)
+
+    # Drop the model and release the cached GPU memory before the next model is loaded.
+    del trained_model, gmm_sampler
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 def compute_fid_on_datasets(path1: Path, path2: Path) -> float:
@@ -155,7 +169,14 @@ def compute_fid_on_datasets(path1: Path, path2: Path) -> float:
     # pytorch_fid expects string paths (it calls path.endswith('.npz'))
     m1, s1 = compute_statistics_of_path(str(path1), inception, 50, dims, device)
     m2, s2 = compute_statistics_of_path(str(path2), inception, 50, dims, device)
-    return float(calculate_frechet_distance(m1, s1, m2, s2))
+    fid = float(calculate_frechet_distance(m1, s1, m2, s2))
+
+    # Free the Inception net (it is re-created for every call) before the next FID.
+    del inception
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    return fid
 
 
 def calculate_frechet_distance(mu1, sigma1, mu2, sigma2, eps: float = 1e-6) -> float:
