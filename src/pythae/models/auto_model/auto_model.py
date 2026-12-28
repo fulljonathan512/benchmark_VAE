@@ -49,6 +49,15 @@ class AutoModel(nn.Module):
 
             model = AE.load_from_folder(dir_path=dir_path)
 
+        elif model_name == "DVAEConfig":
+            from ..dvae import DVAE
+
+            model = DVAE.load_from_folder(dir_path=dir_path)
+
+        elif model_name == "FCDVAEConfig":
+            from ..fcdvae import FCDVAE
+
+            model = FCDVAE.load_from_folder(dir_path=dir_path)
         elif model_name == "BetaTCVAEConfig":
             from ..beta_tc_vae import BetaTCVAE
 

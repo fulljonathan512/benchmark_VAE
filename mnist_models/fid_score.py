@@ -33,7 +33,7 @@ def find_mnist_model_dirs(mnist_models_root: Path) -> List[Path]:
     """Find all MNIST model directories."""
 
     model_dirs: List[Path] = []
-    for p in mnist_models_root.glob("*_model_mnist_*"):
+    for p in mnist_models_root.glob("*vae_*_mse_*"):
         if p.is_dir():
           for f in p.iterdir():
            if f.is_dir()  and (f / "final_model" / "model.pt").is_file():
@@ -233,9 +233,10 @@ def main() -> None:
     train_dataset, eval_dataset = prepare_mnist_data(project_root / "mnist_models")
     eval_gt_dir = project_root / "mnist_models/eval_gt"
     print(eval_dataset.size())
-    max_images = None
-    num_gt = save_images(eval_dataset, eval_gt_dir, max_images=max_images)
-    print(num_gt)
+    # max_images = None
+    # num_gt = save_images(eval_dataset, eval_gt_dir, max_images=max_images)
+    # print(num_gt)
+    num_gt = 10000
     for model_dir in model_dirs:
         print(f"\nEvaluating model in: {model_dir}")
         # try:
