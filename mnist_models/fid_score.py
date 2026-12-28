@@ -25,6 +25,10 @@ from pythae.models import AutoModel
 from pythae.samplers import GaussianMixtureSampler, GaussianMixtureSamplerConfig
 
 
+# Feature dimension of the Inception-v3 pool3 layer used for FID (pytorch_fid default).
+FID_DIMS = 2048
+FID_BATCH_SIZE = 50
+
 
 def get_project_root() -> Path:
     return Path(__file__).resolve().parents[1]
@@ -59,11 +63,10 @@ def prepare_mnist_data(project_root: Path):
     
     return train_dataset, eval_dataset
 
-def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dataset) -> None:
+def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dataset, device, inception) -> None:
     """Evaluate one DVAE MNIST model and log metrics to mlflow."""
 
     trained_model = load_model_from_dir(model_dir)
-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     trained_model.to(device)
     
     # Prepare data & directories
@@ -123,17 +126,17 @@ def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dat
     del interp_images
 
     # save recon images and compute fid
-    recon_fid = compute_fid_on_datasets(recon_img_dir, eval_gt_dir)
+    recon_fid = compute_fid_on_datasets(recon_img_dir, eval_gt_dir, inception, device)
     # metrics.update({"recon_fid": recon_fid})
 
     # save random samples and compute fid
-    sample_fid = compute_fid_on_datasets(sampled_img_dir,eval_gt_dir)
+    sample_fid = compute_fid_on_datasets(sampled_img_dir, eval_gt_dir, inception, device)
     # metrics.update({"sample_fid": sample_fid})
 
-    interp_fid = compute_fid_on_datasets(interp_img_dir, eval_gt_dir)
+    interp_fid = compute_fid_on_datasets(interp_img_dir, eval_gt_dir, inception, device)
     # metrics.update({"interp_fid": interp_fid})
 
-    print("FID ** Reconstruction / Random sample / Interpolation ** FID ")
+    print(f"FID: Reconstruction ({recon_fid}) / Random sample ({sample_fid}) / Interpolation ({interp_fid}) ")
 
     run_name = f"metrics_{model_dir.parent.name}"
     with mlflow.start_run(run_name=run_name):
@@ -152,7 +155,19 @@ def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dat
         torch.cuda.empty_cache()
 
 
-def compute_fid_on_datasets(path1: Path, path2: Path) -> float:
+def build_fid_inception(device: torch.device) -> InceptionV3:
+    """Build the Inception-v3 feature extractor used for every FID computation.
+
+    Instantiating ``InceptionV3`` loads (and, on the very first run, downloads) the
+    pretrained weights, so it is created once in ``main()`` and reused for all
+    generated image folders and all models instead of being rebuilt for every FID.
+    """
+    inception = InceptionV3([InceptionV3.BLOCK_INDEX_BY_DIM[FID_DIMS]]).to(device)
+    inception.eval()
+    return inception
+
+
+def compute_fid_on_datasets(path1: Path, path2: Path, inception: InceptionV3, device: torch.device) -> float:
     """
     Computes FID metric between two datasets in path1 and path2.
     """
@@ -167,8 +182,8 @@ def compute_fid_on_datasets(path1: Path, path2: Path) -> float:
     inception = InceptionV3([InceptionV3.BLOCK_INDEX_BY_DIM[dims]]).to(device)
 
     # pytorch_fid expects string paths (it calls path.endswith('.npz'))
-    m1, s1 = compute_statistics_of_path(str(path1), inception, 50, dims, device)
-    m2, s2 = compute_statistics_of_path(str(path2), inception, 50, dims, device)
+    m1, s1 = compute_statistics_of_path(str(path1), inception, FID_BATCH_SIZE, FID_DIMS, device)
+    m2, s2 = compute_statistics_of_path(str(path2), inception, FID_BATCH_SIZE, FID_DIMS, device)
     fid = float(calculate_frechet_distance(m1, s1, m2, s2))
 
     # Free the Inception net (it is re-created for every call) before the next FID.
@@ -258,10 +273,13 @@ def main() -> None:
     # num_gt = save_images(eval_dataset, eval_gt_dir, max_images=max_images)
     # print(num_gt)
     num_gt = 10000
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    inception = build_fid_inception(device)
+
     for model_dir in model_dirs:
         print(f"\nEvaluating model in: {model_dir}")
         # try:
-        evaluate_model(model_dir, eval_gt_dir, num_gt, eval_dataset, train_dataset)
+        evaluate_model(model_dir, eval_gt_dir, num_gt, eval_dataset, train_dataset, device, inception)
         # except Exception as e:
         #     print(f"[ERROR] Evaluation failed for {model_dir}: {e}")
 
