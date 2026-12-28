@@ -284,6 +284,20 @@ class AutoModel(nn.Module):
                 hf_hub_path=hf_hub_path, allow_pickle=allow_pickle
             )
 
+        elif model_name == "DVAEConfig":
+            from ..dvae import DVAE
+
+            model = DVAE.load_from_hf_hub(
+                hf_hub_path=hf_hub_path, allow_pickle=allow_pickle
+            )
+
+        elif model_name == "FCDVAEConfig":
+            from ..fcdvae import FCDVAE
+
+            model = FCDVAE.load_from_hf_hub(
+                hf_hub_path=hf_hub_path, allow_pickle=allow_pickle
+            )
+
         elif model_name == "DisentangledBetaVAEConfig":
             from ..disentangled_beta_vae import DisentangledBetaVAE
 

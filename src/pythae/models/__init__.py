@@ -47,7 +47,7 @@ from .fcdvae import FCDVAE, FCDVAEConfig
 
 __all__ = [
     "FCDVAE",
-    "FCDVAEConfig"
+    "FCDVAEConfig",
     "DVAE",
     "DVAEConfig",
     "AutoModel",

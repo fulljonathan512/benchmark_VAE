@@ -45,6 +45,16 @@ class AutoConfig(BaseConfig):
 
             model_config = BetaVAEConfig.from_json_file(json_path)
 
+        elif config_name == "DVAEConfig":
+            from ..dvae import DVAEConfig
+
+            model_config = DVAEConfig.from_json_file(json_path)
+
+        elif config_name == "FCDVAEConfig":
+            from ..fcdvae import FCDVAEConfig
+
+            model_config = FCDVAEConfig.from_json_file(json_path)
+
         elif config_name == "DisentangledBetaVAEConfig":
             from ..disentangled_beta_vae import DisentangledBetaVAEConfig
 
