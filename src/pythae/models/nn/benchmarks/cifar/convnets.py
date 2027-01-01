@@ -528,7 +528,7 @@ class Decoder_Conv_AE_CIFAR(BaseDecoder):
             ... torch.Size([2, 3, 32, 32])
     """
 
-    def __init__(self, args: dict):
+    def __init__(self, args: BaseAEConfig):
         BaseDecoder.__init__(self)
         self.input_dim = (3, 32, 32)
         self.latent_dim = args.latent_dim
