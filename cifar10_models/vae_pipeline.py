@@ -19,7 +19,7 @@ absolute_path = Path(__file__).resolve().parent
 
 def vaeModels(train_data, eval_data, latent_dim, rec_loss, folder_name):
   model_config = VAEConfig(
-    input_dim=(1, 28, 28),
+    input_dim=(3, 32, 32),
     latent_dim=latent_dim,
     reconstruction_loss=rec_loss,
   )
@@ -33,8 +33,8 @@ def vaeModels(train_data, eval_data, latent_dim, rec_loss, folder_name):
   training_config = BaseTrainerConfig(
         output_dir=str(absolute_path / 'results' / folder_name),
         learning_rate=1e-4,
-        per_device_train_batch_size=64,
-        per_device_eval_batch_size=64,
+        per_device_train_batch_size=100,
+        per_device_eval_batch_size=100,
         num_epochs=100,
         optimizer_cls="AdamW",
         optimizer_params={"weight_decay": 0.05, "betas": (0.91, 0.99)}
@@ -43,7 +43,7 @@ def vaeModels(train_data, eval_data, latent_dim, rec_loss, folder_name):
   
   mlflow_db_path = pathlib.Path(f"{absolute_path}/../results/mlflow.db")
   mlflow.set_tracking_uri(f"sqlite:///{mlflow_db_path}")
-  mlflow.set_experiment("CIFAR-Training")
+  mlflow.set_experiment("CIFAR10-Training")
 
   callbacks = []
   mlflow_cb = MLFlowCallback()
@@ -60,7 +60,7 @@ def vaeModels(train_data, eval_data, latent_dim, rec_loss, folder_name):
 
   
 def main():
-  train_set, eval_set = getDataset("./data/MNIST")
+  train_set, eval_set = getDataset("./data/CIFAR10")
 
   latent_dims = [1,2,3,4,5,6,7,8,16,32,64]
   rec_loss = ["mse"]

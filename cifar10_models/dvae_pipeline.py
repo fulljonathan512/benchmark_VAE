@@ -9,6 +9,7 @@ from pythae.pipelines import TrainingPipeline
 from pythae.trainers import BaseTrainerConfig
 from pythae.trainers.training_callbacks import MLFlowCallback
 import torchvision.datasets as datasets
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ absolute_path = Path(__file__).resolve().parent
 
 def dvaeModels(train_data, eval_data, latent_dim, rec_loss, gauss_app, num_gauss_p, folder_name):
   model_config = DVAEConfig(
-    input_dim=(1, 28, 28),
+    input_dim=(3, 32, 32),
     latent_dim=latent_dim,
     reconstruction_loss=rec_loss,
     gaussian_approximation= gauss_app,
@@ -41,8 +42,8 @@ def dvaeModels(train_data, eval_data, latent_dim, rec_loss, gauss_app, num_gauss
   training_config = BaseTrainerConfig(
     output_dir=str(absolute_path / 'results' / folder_name),
     learning_rate=1e-4,
-    per_device_train_batch_size=64,
-    per_device_eval_batch_size=64,
+    per_device_train_batch_size=100,
+    per_device_eval_batch_size=100,
     num_epochs=100,
     optimizer_cls="AdamW",
     optimizer_params={"weight_decay": 0.05, "betas": (0.91, 0.99)}
@@ -74,11 +75,8 @@ def getDataset(folderpath):
 
   cifar10_trainset = datasets.CIFAR10(root=dataset_dir, train=True, download=True, transform=None)
   cifar10_evalset = datasets.CIFAR10(root=dataset_dir, train=False, download=True, transform=None)
-  
-  print(cifar10_trainset.size())
-  print(cifar10_evalset.size())
 
-  return cifar10_trainset.data.reshape(-1, 1, 28, 28) / 255., cifar10_evalset.data.reshape(-1, 1, 28, 28) / 255.
+  return np.ascontiguousarray(np.transpose(cifar10_trainset.data, (0, 3, 1, 2))) / 255. , np.ascontiguousarray(np.transpose(cifar10_evalset.data, (0, 3, 1, 2))) / 255.
   
 def main():
   train_data, eval_data = getDataset("data/CIFAR10")

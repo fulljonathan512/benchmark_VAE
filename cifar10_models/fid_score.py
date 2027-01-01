@@ -23,6 +23,7 @@ from pythae.trainers.trainer_utils import set_seed
 from sklearn import mixture
 from pythae.models import AutoModel
 from pythae.samplers import GaussianMixtureSampler, GaussianMixtureSamplerConfig
+from dvae_pipeline import getDataset
 
 
 # Feature dimension of the Inception-v3 pool3 layer used for FID (pytorch_fid default).
@@ -34,11 +35,11 @@ def get_project_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def find_mnist_model_dirs(mnist_models_root: Path) -> List[Path]:
-    """Find all MNIST model directories."""
+def find_model_dirs(models_root: Path) -> List[Path]:
+    """Find all model directories."""
 
     model_dirs: List[Path] = []
-    for p in mnist_models_root.glob("*vae_*_mse*"):
+    for p in models_root.glob("*vae_*_mse*"):
         if p.is_dir():
           for f in p.iterdir():
            if f.is_dir()  and (f / "final_model" / "model.pt").is_file():
@@ -52,16 +53,6 @@ def load_model_from_dir(model_dir: Path) -> DVAE:
     trained_model = AutoModel.load_from_folder(model_dir)
     
     return trained_model
-
-
-def prepare_mnist_data(project_root: Path):
-    mnist_trainset = datasets.MNIST(root='../../data', train=True, download=True, transform=None)
-    mnist_evalset = datasets.MNIST(root='../../data', train=False, download=True, transform=None)
-  
-    train_dataset = mnist_trainset.data.reshape(-1, 1, 28, 28) / 255.
-    eval_dataset = mnist_evalset.data.reshape(-1, 1, 28, 28) / 255.
-    
-    return train_dataset, eval_dataset
 
 def evaluate_model(model_dir: Path, eval_gt_dir, num_gt, eval_dataset, train_dataset, device, inception) -> None:
     """Evaluate one DVAE MNIST model and log metrics to mlflow."""
@@ -244,7 +235,7 @@ def save_images(images, dir, max_images: int | None = None) -> int:
 
     return count
 
-def setup_mlflow(mlflow_db_path: Path, experiment_name: str = "MNIST-FID") -> None:
+def setup_mlflow(mlflow_db_path: Path, experiment_name: str = "CIFAR10-FID") -> None:
     mlflow.set_tracking_uri(f"sqlite:///{mlflow_db_path}")
     mlflow.set_experiment(experiment_name)
 
@@ -254,7 +245,7 @@ def main() -> None:
     project_root = get_project_root()
     mnist_models_root = project_root / "mnist_models/results"
 
-    model_dirs = find_mnist_model_dirs(mnist_models_root)
+    model_dirs = find_model_dirs(mnist_models_root)
     if not model_dirs:
         print("No *_model_mnist_* model directories with final_model/model.pt found.")
         return
@@ -266,8 +257,8 @@ def main() -> None:
     mlflow_db_path = project_root / "results/mlflow.db"
     setup_mlflow(mlflow_db_path)
 
-    train_dataset, eval_dataset = prepare_mnist_data(project_root / "mnist_models")
-    eval_gt_dir = project_root / "mnist_models/eval_gt"
+    train_dataset, eval_dataset = getDataset(project_root / "cifar10_models")
+    eval_gt_dir = project_root / "cifar10_models/eval_gt"
     print(eval_dataset.size())
     # max_images = None
     # num_gt = save_images(eval_dataset, eval_gt_dir, max_images=max_images)
