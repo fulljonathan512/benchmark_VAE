@@ -50,6 +50,7 @@ def find_mnist_model_dirs(mnist_models_root: Path) -> List[Path]:
 def load_model_from_dir(model_dir: Path) -> DVAE:
     """Load a FCDVAE, DVAE or VAE instance from a "final_model" directory."""
     trained_model = AutoModel.load_from_folder(model_dir)
+    trained_model.eval()
     
     return trained_model
 
